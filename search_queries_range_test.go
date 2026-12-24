@@ -21,7 +21,7 @@ func TestRangeQuery(t *testing.T) {
 		t.Fatalf("marshaling to JSON failed: %v", err)
 	}
 	got := string(data)
-	expected := `{"range":{"_name":"my_query","postDate":{"boost":3,"from":"2010-03-01","include_lower":true,"include_upper":true,"relation":"within","to":"2010-04-01"}}}`
+	expected := `{"range":{"_name":"my_query","postDate":{"boost":3,"gte":"2010-03-01","lte":"2010-04-01","relation":"within"}}}`
 	if got != expected {
 		t.Errorf("expected\n%s\n,got:\n%s", expected, got)
 	}
@@ -41,7 +41,7 @@ func TestRangeQueryWithTimeZone(t *testing.T) {
 		t.Fatalf("marshaling to JSON failed: %v", err)
 	}
 	got := string(data)
-	expected := `{"range":{"born":{"from":"2012-01-01","include_lower":true,"include_upper":true,"time_zone":"+1:00","to":"now"}}}`
+	expected := `{"range":{"born":{"gte":"2012-01-01","lte":"now","time_zone":"+1:00"}}}`
 	if got != expected {
 		t.Errorf("expected\n%s\n,got:\n%s", expected, got)
 	}
@@ -61,8 +61,38 @@ func TestRangeQueryWithFormat(t *testing.T) {
 		t.Fatalf("marshaling to JSON failed: %v", err)
 	}
 	got := string(data)
-	expected := `{"range":{"born":{"format":"yyyy/MM/dd","from":"2012/01/01","include_lower":true,"include_upper":true,"to":"now"}}}`
+	expected := `{"range":{"born":{"format":"yyyy/MM/dd","gte":"2012/01/01","lte":"now"}}}`
 	if got != expected {
 		t.Errorf("expected\n%s\n,got:\n%s", expected, got)
+	}
+}
+
+func TestRangeQueryBounds(t *testing.T) {
+	tests := []struct {
+		name     string
+		q        *RangeQuery
+		expected string
+	}{
+		{"From/To は両端を含む", NewRangeQuery("n").From(1).To(9), `{"range":{"n":{"gte":1,"lte":9}}}`},
+		{"Gte/Lte", NewRangeQuery("n").Gte(1).Lte(9), `{"range":{"n":{"gte":1,"lte":9}}}`},
+		{"Gt/Lt は両端を含まない", NewRangeQuery("n").Gt(1).Lt(9), `{"range":{"n":{"gt":1,"lt":9}}}`},
+		{"IncludeLower/IncludeUpper(false)", NewRangeQuery("n").From(1).To(9).IncludeLower(false).IncludeUpper(false), `{"range":{"n":{"gt":1,"lt":9}}}`},
+		{"下限だけ", NewRangeQuery("n").Gte(1), `{"range":{"n":{"gte":1}}}`},
+		{"上限だけ", NewRangeQuery("n").Lt(9), `{"range":{"n":{"lt":9}}}`},
+		{"nil は境界なし", NewRangeQuery("n").From(nil).To(9), `{"range":{"n":{"lte":9}}}`},
+		{"境界なし", NewRangeQuery("n"), `{"range":{"n":{}}}`},
+	}
+	for _, tt := range tests {
+		src, err := tt.q.Source()
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		data, err := json.Marshal(src)
+		if err != nil {
+			t.Fatalf("%s: marshaling to JSON failed: %v", tt.name, err)
+		}
+		if got := string(data); got != tt.expected {
+			t.Errorf("%s: expected\n%s\n,got:\n%s", tt.name, tt.expected, got)
+		}
 	}
 }

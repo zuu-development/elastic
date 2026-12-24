@@ -130,8 +130,23 @@ func (q *RangeQuery) Source() (interface{}, error) {
 	params := make(map[string]interface{})
 	rangeQ[q.name] = params
 
-	params["from"] = q.from
-	params["to"] = q.to
+	// from/to/include_lower/include_upper は Elasticsearch 9 系で受け付けられなくなった
+	// （[range] query does not support [from]）。同じ意味の gt/gte/lt/lte で送る。
+	// nil は「境界なし」を表すので、その側は送らない（from: null / to: null と同じ意味）。
+	if q.from != nil {
+		if q.includeLower {
+			params["gte"] = q.from
+		} else {
+			params["gt"] = q.from
+		}
+	}
+	if q.to != nil {
+		if q.includeUpper {
+			params["lte"] = q.to
+		} else {
+			params["lt"] = q.to
+		}
+	}
 	if q.timeZone != "" {
 		params["time_zone"] = q.timeZone
 	}
@@ -144,9 +159,6 @@ func (q *RangeQuery) Source() (interface{}, error) {
 	if q.boost != nil {
 		params["boost"] = *q.boost
 	}
-	params["include_lower"] = q.includeLower
-	params["include_upper"] = q.includeUpper
-
 	if q.queryName != "" {
 		rangeQ["_name"] = q.queryName
 	}
